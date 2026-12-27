@@ -7,7 +7,7 @@
   const SERVER = typeof PUSH_URL === 'string' ? PUSH_URL.replace(/\/+$/, '') : '';
   const KEY_ROWS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'];
 
-  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true, reminders: false } });
+  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true, reminders: false, words: 'course' } });
   let db = fresh();
   try { db = { ...db, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   db.settings = { ...fresh().settings, ...db.settings };
@@ -29,7 +29,9 @@
     ...db.decks.map(d => ({ ...d, icon: '📚', custom: true, cards: d.cards.map(([q, a, hint]) => ({ id: d.id + ':' + q + ':' + a, q, a, hint, lang: COURSE.lang })) })),
   ];
   const state = c => db.cards[c.id] || SRS.newCard();
-  const dueCards = () => units().flatMap(u => u.cards).filter(c => SRS.isDue(db.cards[c.id]))
+  // The words being studied: the course path, every word at once, or only imported ones.
+  const studyUnits = () => units().filter(u => db.settings.words !== 'mine' || u.custom);
+  const dueCards = () => studyUnits().flatMap(u => u.cards).filter(c => SRS.isDue(db.cards[c.id]))
     .sort((a, b) => state(a).due - state(b).due);
 
   function toast(msg) {
@@ -99,6 +101,7 @@
 
   function path() {
     const due = dueCards().length;
+    if (db.settings.words !== 'course') return wordList(due);
     let open = true;
     main.innerHTML = `<section class="review">
         <div><h2>${due ? due + ' card' + (due > 1 ? 's' : '') + ' to review' : 'No reviews due'}</h2>
@@ -121,6 +124,39 @@
         : start([...u.cards].sort((a, b) => state(a).due - state(b).due).slice(0, 10), false, true);
       list.append(li);
     });
+  }
+
+  // Whole list: no path and nothing locked. Shows every word, with a download.
+  function wordList(due) {
+    const cards = studyUnits().flatMap(u => u.cards);
+    const left = cards.filter(c => !db.cards[c.id]);
+    main.innerHTML = `<section class="review">
+        <div><h2>${due ? due + ' card' + (due > 1 ? 's' : '') + ' to review' : 'No reviews due'}</h2>
+        <p>${cards.length - left.length}/${cards.length} words started</p></div>
+        <button class="btn" id="review" ${due ? '' : 'disabled'}>Review</button></section>
+      <p><button class="btn wide" id="new" ${left.length ? '' : 'disabled'}>Learn new words</button></p>
+      <p><button class="btn wide" id="all" ${cards.length ? '' : 'disabled'}>Practise 10 words</button></p>
+      ${cards.length ? '' : '<p>You have no imported words yet. Add them in the Decks tab.</p>'}
+      <h2>Word list</h2><input id="search" type="search" placeholder="Search" aria-label="Search words">
+      <ul class="list words">${cards.map(c => `<li><span lang="ru">${esc(c.a)}${hintHtml(c)}</span><span>${esc(c.q)}</span></li>`).join('')}</ul>
+      <button class="link" id="download">Download list (JSON)</button>`;
+    $('review').onclick = () => start(dueCards().slice(0, MAX_REVIEW), false);
+    $('new').onclick = () => start(left.slice(0, NEW_PER_LESSON), true);
+    // Words already started come first, weakest first; extra practice never lengthens intervals.
+    $('all').onclick = () => {
+      const seen = cards.filter(c => db.cards[c.id]).sort((a, b) => state(a).due - state(b).due);
+      start([...seen, ...left].slice(0, 10), false, true);
+    };
+    $('search').oninput = e => {
+      const q = e.target.value.trim().toLowerCase();
+      main.querySelectorAll('.words li').forEach(li => li.hidden = !li.textContent.toLowerCase().includes(q));
+    };
+    $('download').onclick = () => download(cards.map(c => ({ ru: c.a, en: c.q, ...(c.hint && { translit: c.hint }) })), 'russian-words.json');
+  }
+  function download(data, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // Session -------------------------------------------------------------------
@@ -179,13 +215,7 @@
         if (typed) { $('ans').readOnly = true; $('ans').blur(); const k = main.querySelector('.keys'); if (k) k.hidden = true; }
         if (!reverse) speak(c);
         const suggested = result === 'wrong' ? 1 : result === 'close' ? 2 : 3;
-        const now = Date.now();
-        $('bottom').innerHTML = `<p class="hint">How well did you remember it?</p><div class="grades">${
-          ['Again', 'Hard', 'Good', 'Easy'].map((g, i) =>
-            `<button class="g${i + 1} ${suggested === i + 1 ? 'pick' : ''}" data-g="${i + 1}">${g}<small>${s.practice ? '' : SRS.preview(st, i + 1, now)}</small></button>`).join('')}</div>`;
-        $('bottom').querySelectorAll('button').forEach(b => b.onclick = () => grade(+b.dataset.g));
-        // Delay focus so the Enter key that checked the answer cannot also grade it.
-        setTimeout(() => { const p = main.querySelector('.pick'); if (p) p.focus(); }, 250);
+        showGrades($('bottom'), st, suggested);
       };
       $('go').onclick = reveal;
       if (typed) {
@@ -215,7 +245,8 @@
     const pool = units().flatMap(u => u.cards);
     const listen = st.state === 'review' && db.settings.audio && !!window.speechSynthesis && Math.random() < 0.25;
     const kind = st.state === 'new' ? 'choose' : st.state !== 'review' || Math.random() < 0.6 ? 'build' : 'choose';
-    const args = { ...stageFor(top), c, pool, check: SRS.check, hint: hintHtml(c), done: ok => grade(ok ? 3 : 1) };
+    const screen = stageFor(top);
+    const args = { ...screen, c, pool, check: SRS.check, hint: hintHtml(c), done: ok => showGrades(screen.bottom, st, ok ? 3 : 1) };
     if (listen) {
       Game.choose({ ...args, toRussian: true, listen: true });
       args.stage.insertAdjacentHTML('beforeend', '<button class="link" id="nosound">I can’t listen now</button>');
@@ -229,6 +260,17 @@
       s.xp += 5; db.xp += 5; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 5;
       save(); markActive(); next();
     } });
+  }
+
+  // Every mode ends a card the same way: rate how well you remembered it.
+  function showGrades(bottom, st, suggested) {
+    const now = Date.now();
+    bottom.innerHTML = `<p class="hint">How well did you remember it?</p><div class="grades">${
+      ['Again', 'Hard', 'Good', 'Easy'].map((g, i) =>
+        `<button class="g${i + 1} ${suggested === i + 1 ? 'pick' : ''}" data-g="${i + 1}">${g}<small>${session.practice ? '' : SRS.preview(st, i + 1, now)}</small></button>`).join('')}</div>`;
+    bottom.querySelectorAll('button').forEach(b => b.onclick = () => grade(+b.dataset.g));
+    // Delay focus so the Enter key that answered cannot also grade it.
+    setTimeout(() => { const p = main.querySelector('.pick'); if (p) p.focus(); }, 250);
   }
 
   function grade(g) {
@@ -318,6 +360,7 @@
   function settings() {
     const st = db.settings;
     main.innerHTML = `<h2>Settings</h2><div class="card">
+      <label>Words to study<select id="words"><option value="course">Course, unit by unit</option><option value="all">Whole word list (course and imported)</option><option value="mine">Only my imported words</option></select></label>
       <label>Game mode<select id="mode"><option value="game">Play: choose, match and drag</option><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
       <label>Daily goal<select id="g"><option>20</option><option>30</option><option>50</option><option>100</option></select></label>
       <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
@@ -330,6 +373,7 @@
         : 'Not set up yet: see reminders/README.md.'}</small></div>
       <h2>Backup</h2><p>Progress is stored only on this device.</p>
       <div class="card"><button class="btn" id="exp">Export backup</button><label>Restore from backup<input type="file" id="imp" accept=".json"></label></div>`;
+    $('words').value = st.words; $('words').onchange = e => { st.words = e.target.value; save(); };
     $('mode').value = st.mode; $('g').value = st.goal;
     $('mode').onchange = e => { st.mode = e.target.value; save(); };
     $('g').onchange = e => { st.goal = +e.target.value; save(); header(); };

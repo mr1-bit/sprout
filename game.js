@@ -28,14 +28,20 @@ const Game = (() => {
     el.onclick = e => { if (e.detail === 0) onTap(); }; // keyboard
   }
 
-  // Shows the Check button, then the verdict and Continue.
-  function verdict(box, bottom, correct, c, hint, done) {
+  // Shows the verdict, then hands over to the app for the Again/Hard/Good/Easy rating.
+  function verdict(box, correct, c, hint, done) {
     box.className = correct ? 'exact' : 'wrong';
     box.innerHTML = `<b>${correct ? 'Correct!' : 'Not quite'}</b><p lang="ru">${esc(c.a)}</p><small>${esc(c.q)}</small>${hint}`;
-    bottom.innerHTML = '<button class="btn wide" id="cont">Continue</button>';
-    const b = bottom.querySelector('#cont');
-    b.onclick = () => done(correct);
-    setTimeout(() => b.focus(), 250); // so the key that answered cannot also continue
+    done(correct);
+  }
+
+  // Active recall: the choices and tiles stay hidden until you have tried to remember the answer.
+  function recall(area, bottom, label, show) {
+    area.hidden = true;
+    bottom.innerHTML = `<p class="hint">Say the answer to yourself first.</p><button class="btn wide" id="ready">${label}</button>`;
+    const b = bottom.querySelector('#ready');
+    b.onclick = () => { area.hidden = false; show(); };
+    b.focus();
   }
 
   function choose({ c, pool, stage, bottom, toRussian, listen, speak, hint, done }) {
@@ -50,14 +56,14 @@ const Game = (() => {
       ${listen ? '<button class="say big" id="say">🔊 Play again</button>' : `<h1>${esc(toRussian ? c.q : c.a)}</h1>`}
       <div class="choices">${shuffle([c, ...others]).map(o => `<button class="choice" data-right="${o === c ? 1 : ''}">${esc(o[side])}</button>`).join('')}</div>
       <div id="result" aria-live="polite"></div>`;
-    bottom.innerHTML = '<button class="btn wide" disabled>Choose an answer</button>';
+    recall(stage.querySelector('.choices'), bottom, 'Show choices', () => { bottom.innerHTML = '<button class="btn wide" disabled>Choose an answer</button>'; });
     if (listen) { stage.querySelector('#say').onclick = () => speak(c); speak(c); }
     else if (!toRussian) speak(c);
     stage.querySelectorAll('.choice').forEach(b => b.onclick = () => {
       stage.querySelectorAll('.choice').forEach(x => { x.disabled = true; if (x.dataset.right) x.classList.add('right'); });
       if (!b.dataset.right) b.classList.add('miss');
       if (toRussian) speak(c);
-      verdict(stage.querySelector('#result'), bottom, !!b.dataset.right, c, hint, done);
+      verdict(stage.querySelector('#result'), !!b.dataset.right, c, hint, done);
     });
   }
 
@@ -69,12 +75,11 @@ const Game = (() => {
     const extra = shuffle(pool.flatMap(o => o === c ? [] : split(options(o.a)[0])).filter(p => !parts.includes(p)));
     const tiles = shuffle([...parts, ...[...new Set(extra)].slice(0, 3)]);
     stage.innerHTML = `<p class="tag">${words ? 'Build the sentence' : 'Spell the word'}</p><h1>${esc(c.q)}</h1>
-      <div class="line" aria-label="Your answer"></div>
-      <div class="bank">${tiles.map(t => `<button class="tile" lang="ru">${esc(t)}</button>`).join('')}</div>
+      <div class="work"><div class="line" aria-label="Your answer"></div>
+      <div class="bank">${tiles.map(t => `<button class="tile" lang="ru">${esc(t)}</button>`).join('')}</div></div>
       <div id="result" aria-live="polite"></div>`;
-    bottom.innerHTML = '<button class="btn wide" id="go" disabled>Check</button>';
-    const line = stage.querySelector('.line'), bank = stage.querySelector('.bank'), go = bottom.querySelector('#go');
-    let locked = false;
+    const line = stage.querySelector('.line'), bank = stage.querySelector('.bank');
+    let go = null, locked = false;
     const update = () => { go.disabled = !line.children.length; };
     stage.querySelectorAll('.tile').forEach(t => draggable(t,
       () => { if (locked) return; (t.parentNode === bank ? line : bank).append(t); update(); },
@@ -90,14 +95,18 @@ const Game = (() => {
         });
         dest.insertBefore(t, next || null); update();
       }));
-    go.onclick = () => {
+    const check_ = () => {
       locked = true;
       const got = [...line.children].map(t => t.textContent).join(words ? ' ' : '');
       // Letter tiles have no spaces, so compare without them.
       const correct = check(got, c.a) === 'exact' || (!words && check(got, target.replace(/ /g, '')) === 'exact');
       speak(c);
-      verdict(stage.querySelector('#result'), bottom, correct, c, hint, done);
+      verdict(stage.querySelector('#result'), correct, c, hint, done);
     };
+    recall(stage.querySelector('.work'), bottom, 'Show tiles', () => {
+      bottom.innerHTML = '<button class="btn wide" id="go" disabled>Check</button>';
+      go = bottom.querySelector('#go'); go.onclick = check_;
+    });
   }
 
   function match({ cards, stage, bottom, speak, done }) {

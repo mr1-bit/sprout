@@ -22,6 +22,9 @@ Upload this folder to any static HTTPS host (GitHub Pages, Netlify, Cloudflare P
 Choose one in Settings: **Play** (multiple choice, building words and sentences from tiles, matching pairs;
 tap or drag), **Type the answer** (default), or **Flashcards**.
 
+Every mode uses active recall: try to remember first, then rate yourself Again, Hard, Good or Easy.
+Under **Words to study** you can follow the course, open the whole word list, or study only imported words.
+
 ## Add your own words
 In the Decks tab, choose a `.json` file or paste JSON. See `words-example.json`. Accepted shapes:
 
