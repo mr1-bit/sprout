@@ -132,17 +132,16 @@
       const set = Game.matchSet(cards);
       if (set.length >= 3) queue.splice(lesson ? queue.length : 0, 0, { match: set });
     }
-    session = { queue, total: cards.length, done: 0, hearts: 5, lesson, practice, right: 0, answers: 0, xp: 0 };
+    session = { queue, total: cards.length, done: 0, lesson, practice, right: 0, answers: 0, xp: 0 };
     document.body.classList.add('in-session');
     next();
   }
   function next() {
     const s = session;
-    if (!s.queue.length) return finish(true);
-    if (s.lesson && s.hearts <= 0) return finish(false);
+    if (!s.queue.length) return finish();
     const item = s.queue[0], { c } = item, st = c && state(c);
     const top = `<div class="top"><button class="x" id="quit" aria-label="Quit">✕</button>
-      <progress max="${s.total}" value="${s.done}"></progress>${s.lesson ? `<b>❤️ ${s.hearts}</b>` : ''}</div>`;
+      <progress max="${s.total}" value="${s.done}"></progress>${s.lesson ? '<b aria-label="Unlimited hearts">❤️ ∞</b>' : ''}</div>`;
 
     if (item.match) playMatch(item.match, top);
     else if (!item.intro && db.settings.mode === 'game') playGame(c, st, top);
@@ -242,21 +241,19 @@
     s.answers++;
     markActive();
     if (g > 1) { s.right++; s.xp += 2; db.xp += 2; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 2; }
-    else if (s.lesson && before.state !== 'new') s.hearts--;
     const again = g === 1 || (!s.practice && (after.state === 'learning' || after.state === 'relearning'));
     if (again) s.queue.splice(Math.min(3, s.queue.length), 0, { c, intro: false });
     else s.done++;
     save(); header(); next();
   }
 
-  function finish(passed) {
+  function finish() {
     const s = session; session = null;
-    if (passed && s.lesson) { s.xp += 10; db.xp += 10; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 10; save(); }
+    if (s.lesson) { s.xp += 10; db.xp += 10; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 10; save(); }
     header();
-    main.innerHTML = `<div class="stage end"><div class="big-icon">${passed ? '🌱' : '💔'}</div>
-      <h1>${passed ? 'Session complete' : 'Out of hearts'}</h1>
-      <p class="sub">${s.xp} XP · ${s.answers ? Math.round(s.right / s.answers * 100) : 0}% recalled · ${streak()} day streak</p>
-      ${passed ? '' : '<p>The words you practised are saved. Review them, then try again.</p>'}</div>
+    main.innerHTML = `<div class="stage end"><div class="big-icon">🌱</div>
+      <h1>Session complete</h1>
+      <p class="sub">${s.xp} XP · ${s.answers ? Math.round(s.right / s.answers * 100) : 0}% recalled · ${streak()} day streak</p></div>
       <div class="bottom"><button class="btn wide" id="go">Continue</button></div>`;
     $('go').onclick = () => show('learn');
   }

@@ -1,6 +1,6 @@
 # Sprout
 
-A Russian-learning PWA (English to Russian): a lesson path with XP, streaks and hearts, driven by active recall and spaced repetition. No build step, no server code, no dependencies.
+A Russian-learning PWA (English to Russian): a lesson path with XP, streaks and unlimited hearts, driven by active recall and spaced repetition. No build step, no server code, no dependencies.
 
 ## Run it
     python3 -m http.server 8000     # then open http://localhost:8000
