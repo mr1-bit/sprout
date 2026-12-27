@@ -18,6 +18,10 @@ Upload this folder to any static HTTPS host (GitHub Pages, Netlify, Cloudflare P
 - Each word has one schedule (Anki would schedule the two directions separately).
 - "Practice" on a finished unit never lengthens intervals; a miss still counts.
 
+## Game modes
+Choose one in Settings: **Play** (multiple choice, building words and sentences from tiles, matching pairs;
+tap or drag), **Type the answer** (default), or **Flashcards**.
+
 ## Add your own words
 In the Decks tab, choose a `.json` file or paste JSON. See `words-example.json`. Accepted shapes:
 

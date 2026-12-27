@@ -40,3 +40,13 @@ pre{background:var(--card);border:2px solid var(--line);border-radius:12px;paddi
 .card{display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:8px;align-items:center}
 .list{list-style:none;padding:0}.list li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.list .link{margin:0}
 #toast{position:fixed;bottom:100px;left:50%;translate:-50%;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;width:max-content;max-width:90vw;z-index:5}
+.choices{display:grid;gap:10px;margin-top:18px}
+.choice,.tile{background:var(--card);border:2px solid var(--line);border-bottom-width:4px;border-radius:12px;padding:12px 14px;font-weight:700}
+.choice:disabled,.tile:disabled{opacity:.6}
+.right,.right:disabled{border-color:var(--ok);color:var(--ok);opacity:1}.miss,.miss:disabled{border-color:var(--bad);color:var(--bad);opacity:1}
+.line,.bank{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-content:flex-start;min-height:64px;padding:8px 0}
+.line{border-bottom:2px solid var(--line);margin:12px 0}
+.tile{min-width:44px;touch-action:none;user-select:none;-webkit-user-select:none}
+.tile.dragging{position:relative;z-index:4;cursor:grabbing;box-shadow:0 8px 18px #0004}
+.tile.sel{border-color:var(--main);color:var(--main)}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.match>div{display:flex;flex-direction:column;gap:10px}.match .tile{min-height:56px;overflow-wrap:anywhere}

@@ -127,6 +127,11 @@
   function start(cards, lesson, practice = false) {
     if (!cards.length) return show('learn');
     const queue = cards.map(c => ({ c, intro: lesson }));
+    // Game mode adds a matching round: after the new words in a lesson, first thing in a review.
+    if (db.settings.mode === 'game') {
+      const set = Game.matchSet(cards);
+      if (set.length >= 3) queue.splice(lesson ? queue.length : 0, 0, { match: set });
+    }
     session = { queue, total: cards.length, done: 0, hearts: 5, lesson, practice, right: 0, answers: 0, xp: 0 };
     document.body.classList.add('in-session');
     next();
@@ -135,11 +140,13 @@
     const s = session;
     if (!s.queue.length) return finish(true);
     if (s.lesson && s.hearts <= 0) return finish(false);
-    const item = s.queue[0], { c } = item, st = state(c);
+    const item = s.queue[0], { c } = item, st = c && state(c);
     const top = `<div class="top"><button class="x" id="quit" aria-label="Quit">✕</button>
       <progress max="${s.total}" value="${s.done}"></progress>${s.lesson ? `<b>❤️ ${s.hearts}</b>` : ''}</div>`;
 
-    if (item.intro) {
+    if (item.match) playMatch(item.match, top);
+    else if (!item.intro && db.settings.mode === 'game') playGame(c, st, top);
+    else if (item.intro) {
       main.innerHTML = `${top}<div class="stage"><p class="tag">New word</p><h1 lang="ru">${esc(c.a)}</h1>${hintHtml(c)}
         <p class="sub">${esc(c.q)}</p><button class="say" id="say">🔊 Listen</button></div>
         <div class="bottom"><button class="btn wide" id="go">Got it</button></div>`;
@@ -198,6 +205,31 @@
       } else $('go').focus();
     }
     $('quit').onclick = () => show('learn');
+  }
+
+  function stageFor(top) {
+    main.innerHTML = `${top}<div class="stage"></div><div class="bottom"></div>`;
+    return { stage: main.querySelector('.stage'), bottom: main.querySelector('.bottom'), speak };
+  }
+  // New words are recognised first, then built from tiles; reviews mix the exercise types.
+  function playGame(c, st, top) {
+    const pool = units().flatMap(u => u.cards);
+    const listen = st.state === 'review' && db.settings.audio && !!window.speechSynthesis && Math.random() < 0.25;
+    const kind = st.state === 'new' ? 'choose' : st.state !== 'review' || Math.random() < 0.6 ? 'build' : 'choose';
+    const args = { ...stageFor(top), c, pool, check: SRS.check, hint: hintHtml(c), done: ok => grade(ok ? 3 : 1) };
+    if (listen) {
+      Game.choose({ ...args, toRussian: true, listen: true });
+      args.stage.insertAdjacentHTML('beforeend', '<button class="link" id="nosound">I can’t listen now</button>');
+      $('nosound').onclick = () => { db.settings.audio = false; save(); next(); };
+    } else if (kind === 'build') Game.build(args);
+    else Game.choose({ ...args, toRussian: st.state !== 'new' });
+  }
+  function playMatch(cards, top) {
+    Game.match({ ...stageFor(top), cards, done: () => {
+      const s = session; s.queue.shift();
+      s.xp += 5; db.xp += 5; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 5;
+      save(); markActive(); next();
+    } });
   }
 
   function grade(g) {
@@ -289,7 +321,7 @@
   function settings() {
     const st = db.settings;
     main.innerHTML = `<h2>Settings</h2><div class="card">
-      <label>Answering<select id="mode"><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
+      <label>Game mode<select id="mode"><option value="game">Play: choose, match and drag</option><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
       <label>Daily goal<select id="g"><option>20</option><option>30</option><option>50</option><option>100</option></select></label>
       <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
       <label class="row"><input type="checkbox" id="keyboard" ${st.keyboard ? 'checked' : ''}> On-screen Russian keyboard</label>
