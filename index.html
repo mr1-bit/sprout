@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sprout: learn by recalling</title>
+<meta name="theme-color" content="#5b3fd6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>🌱 Sprout</b><span id="streak" title="Day streak"></span><span id="xp" title="Total XP"></span><span id="goal" title="Daily goal"></span></header>
+<main id="main"></main>
+<nav><button data-tab="learn">🏠<br>Learn</button><button data-tab="decks">📚<br>Decks</button><button data-tab="settings">⚙️<br>Settings</button></nav>
+<div id="toast" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="srs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
