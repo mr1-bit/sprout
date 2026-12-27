@@ -26,8 +26,11 @@ progress{flex:1;height:14px;accent-color:var(--main)}
 .bottom{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(14px + env(safe-area-inset-bottom));text-align:center}
 input:not([type=checkbox]),select,textarea{width:100%;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;margin-top:4px}
 #ans{font-size:1.2rem;text-align:center;margin-top:18px}
-.keys{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
-.keys button,.say{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px 13px}.say.big{font-size:1.3rem;padding:20px 28px;margin:16px 0}
+.keys{display:flex;flex-direction:column;gap:6px;margin-top:12px}.keys div{display:flex;gap:3px;justify-content:center}
+.keys button{flex:1;min-width:0;max-width:44px;padding:10px 0;background:var(--card);border:2px solid var(--line);border-radius:8px}
+.keys .space{max-width:220px;flex:5}.translit{color:var(--mut);font-style:italic}
+pre{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto;font-size:.85rem}
+.say{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px 13px}.say.big{font-size:1.3rem;padding:20px 28px;margin:16px 0}
 .link{display:block;margin:auto;background:none;border:0;text-decoration:underline;color:var(--mut)}
 #result:not(:empty){margin-top:18px;border:2px solid var(--line);border-radius:14px;padding:12px;font-size:1.25rem}
 #result.exact{border-color:var(--ok)}#result.exact b{color:var(--ok)}#result.close b{color:var(--warn)}#result.close{border-color:var(--warn)}#result.wrong{border-color:var(--bad)}#result.wrong b{color:var(--bad)}

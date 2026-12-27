@@ -1,0 +1,11 @@
+{
+  "name": "Animals",
+  "words": [
+    { "ru": "собака", "en": "dog", "translit": "sobaka" },
+    { "ru": "кошка", "en": "cat", "translit": "koshka" },
+    { "ru": "лошадь", "en": "horse", "translit": "loshad'" },
+    { "ru": "птица", "en": "bird", "translit": "ptitsa" },
+    { "ru": "медведь", "en": "bear", "translit": "medved'" },
+    { "ru": ["ёж", "ёжик"], "en": "hedgehog", "translit": "yozh" }
+  ]
+}

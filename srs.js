@@ -80,10 +80,11 @@
   }
 
   // Answer checking -----------------------------------------------------------
-  const clean = s => s.normalize('NFC').toLowerCase().replace(/\([^)]*\)/g, '')
-    .replace(/[¿?¡!.,;:"“”]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
-  // Removes accents but keeps ñ, which is a different letter.
-  const noAccents = s => s.normalize('NFD').replace(/(?!(?<=n)\u0303)[\u0300-\u036f]/g, '').normalize('NFC');
+  // Stress marks are optional and ё is commonly written as е, so neither counts as a mistake.
+  // Only the stress accents are removed: й must stay different from и.
+  const clean = s => s.normalize('NFD').replace(/[\u0300\u0301]/g, '').normalize('NFC')
+    .toLowerCase().replace(/ё/g, 'е').replace(/\([^)]*\)/g, '')
+    .replace(/[?!.,;:"“”«»—–]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
   function distance(a, b) {
     let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -96,22 +97,57 @@
     return prev[b.length];
   }
 
-  // Returns 'exact', 'close' (accent or small typo) or 'wrong'.
+  // Returns 'exact', 'close' (one-letter typo) or 'wrong'.
   function check(input, answer) {
     const got = clean(input);
     if (!got) return 'wrong';
     const options = answer.split(/\s*[\/;|]\s*/).map(clean).filter(Boolean);
     if (options.includes(got)) return 'exact';
-    for (const o of options) {
-      if (noAccents(o) === noAccents(got)) return 'close';
-      const a = o.split(' '), b = got.split(' ');
-      const sameArticle = a.length < 2 || a[0] === b[0]; // el/la mistakes are real mistakes
-      if (sameArticle && o.length >= 5 && distance(noAccents(o), noAccents(got)) === 1) return 'close';
-    }
-    return 'wrong';
+    return options.some(o => o.length >= 5 && distance(o, got) === 1) ? 'close' : 'wrong';
   }
 
-  const api = { newCard, schedule, isDue, preview, check, dayStart };
+  // Importing words -----------------------------------------------------------
+  const RU_KEYS = ['ru', 'russian', 'word', 'answer', 'back'];
+  const EN_KEYS = ['en', 'english', 'translation', 'meaning', 'prompt', 'front'];
+  const HINT_KEYS = ['translit', 'transliteration', 'pronunciation'];
+  const cyrillic = s => /[\u0400-\u04ff]/.test(s);
+  const text = v => Array.isArray(v) ? v.map(text).filter(Boolean).join(' / ')
+    : typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+
+  // Turns [prompt, russian, hint?] rows into clean cards, fixing swapped columns.
+  function tidy(rows) {
+    const seen = new Set(), cards = [];
+    let skipped = 0;
+    for (let [q, a, hint] of rows) {
+      if (cyrillic(q) && !cyrillic(a)) [q, a] = [a, q];
+      if (!q || !a || !cyrillic(a) || seen.has(q + '\n' + a)) { skipped++; continue; }
+      seen.add(q + '\n' + a);
+      cards.push(hint ? [q, a, hint] : [q, a]);
+    }
+    return { cards, skipped };
+  }
+
+  // Accepts a list of objects or pairs, an {english: russian} map, or {name, words}.
+  function parseJSON(source) {
+    let data = JSON.parse(source.replace(/^\uFEFF/, ''));
+    let name = '';
+    if (data && !Array.isArray(data) && typeof data === 'object') {
+      const list = data.words || data.cards;
+      if (Array.isArray(list)) { name = text(data.name || data.title); data = list; }
+      else data = Object.entries(data);
+    }
+    if (!Array.isArray(data)) throw new Error('Expected a list of words');
+    const pick = (o, keys) => {
+      const lower = Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase(), v]));
+      return text(lower[keys.find(k => k in lower)]);
+    };
+    const rows = data.map(w => Array.isArray(w) ? [text(w[0]), text(w[1]), text(w[2])]
+      : w && typeof w === 'object' ? [pick(w, EN_KEYS), pick(w, RU_KEYS), pick(w, HINT_KEYS)]
+      : ['', '']);
+    return { name, ...tidy(rows) };
+  }
+
+  const api = { newCard, schedule, isDue, preview, check, tidy, parseJSON, dayStart };
   if (typeof module !== 'undefined') module.exports = api;
   else root.SRS = api;
 })(this);

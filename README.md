@@ -1,6 +1,6 @@
 # Sprout
 
-A language-learning PWA: a lesson path with XP, streaks and hearts, driven by active recall and spaced repetition. No build step, no server code, no dependencies.
+A Russian-learning PWA (English to Russian): a lesson path with XP, streaks and hearts, driven by active recall and spaced repetition. No build step, no server code, no dependencies.
 
 ## Run it
     python3 -m http.server 8000     # then open http://localhost:8000
@@ -18,9 +18,20 @@ Upload this folder to any static HTTPS host (GitHub Pages, Netlify, Cloudflare P
 - Each word has one schedule (Anki would schedule the two directions separately).
 - "Practice" on a finished unit never lengthens intervals; a miss still counts.
 
-## Change the content
-Edit `data.js`, or import a text/CSV deck in the Decks tab (.apkg files are not supported).
-After editing files, bump `VERSION` in `sw.js`.
+## Add your own words
+In the Decks tab, choose a `.json` file or paste JSON. See `words-example.json`. Accepted shapes:
+
+    [{"ru": "собака", "en": "dog", "translit": "sobaka"}]
+    [["dog", "собака"]]
+    {"dog": "собака"}
+    {"name": "Animals", "words": [ ...any list above... ]}
+
+`translit` is optional. Use a list or `/` for several accepted answers. Text/CSV (`dog ; собака`) also works.
+The starter course is in `data.js`. After editing files, bump `VERSION` in `sw.js`.
+
+## Typing
+An on-screen Cyrillic keyboard is on by default (turn it off in Settings to use your own).
+Stress marks are ignored and е is accepted for ё.
 
 ## Limits
 Progress is stored in the browser on one device (export a backup in Settings). No accounts or reminders.

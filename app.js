@@ -1,13 +1,15 @@
 (() => {
-  const KEY = 'sprout-v1';
+  const KEY = 'sprout-ru-v1';
   const $ = id => document.getElementById(id);
   const main = $('main');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const NEW_PER_LESSON = 5, MAX_REVIEW = 30;
+  const KEY_ROWS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'];
 
-  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true } });
+  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true } });
   let db = fresh();
   try { db = { ...db, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  db.settings = { ...fresh().settings, ...db.settings };
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
     catch (e) { toast('Could not save. Export a backup from Settings.'); }
@@ -22,8 +24,8 @@
   }
 
   const units = () => [
-    ...COURSE.units.map(u => ({ ...u, lang: COURSE.lang, cards: u.cards.map(([q, a]) => ({ id: u.id + ':' + q, q, a, lang: COURSE.lang })) })),
-    ...db.decks.map(d => ({ ...d, icon: '📚', custom: true, cards: d.cards.map(([q, a]) => ({ id: d.id + ':' + q + ':' + a, q, a, lang: d.lang })) })),
+    ...COURSE.units.map(u => ({ ...u, lang: COURSE.lang, cards: u.cards.map(([q, a, hint]) => ({ id: u.id + ':' + q, q, a, hint, lang: COURSE.lang })) })),
+    ...db.decks.map(d => ({ ...d, icon: '📚', custom: true, cards: d.cards.map(([q, a, hint]) => ({ id: d.id + ':' + q + ':' + a, q, a, hint, lang: COURSE.lang })) })),
   ];
   const state = c => db.cards[c.id] || SRS.newCard();
   const dueCards = () => units().flatMap(u => u.cards).filter(c => SRS.isDue(db.cards[c.id]))
@@ -36,7 +38,7 @@
   function speak(c) {
     if (!db.settings.audio || !window.speechSynthesis) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(c.a.split(/\s*[\/;|]\s*/)[0]);
+    const u = new SpeechSynthesisUtterance(c.a.split(/\s*[\/;|]\s*/)[0].replace(/\([^)]*\)/g, ''));
     u.lang = c.lang; u.rate = 0.9; speechSynthesis.speak(u);
   }
   function header() {
@@ -45,6 +47,11 @@
     const today = db.days[dayKey(Date.now())] || 0;
     $('goal').textContent = '🎯 ' + Math.min(today, db.settings.goal) + '/' + db.settings.goal;
   }
+
+  const hintHtml = c => db.settings.translit && c.hint ? `<p class="translit">${esc(c.hint)}</p>` : '';
+  const keyboard = () => `<div class="keys">${KEY_ROWS.map(r =>
+    `<div>${[...r].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}
+    <div><button type="button" data-k="-">-</button><button type="button" data-k=" " class="space">пробел</button><button type="button" data-k="back" aria-label="Delete letter">⌫</button></div></div>`;
 
   // Screens -------------------------------------------------------------------
   let session = null, tab = 'learn';
@@ -97,7 +104,7 @@
       <progress max="${s.total}" value="${s.done}"></progress>${s.lesson ? `<b>❤️ ${s.hearts}</b>` : ''}</div>`;
 
     if (item.intro) {
-      main.innerHTML = `${top}<div class="stage"><p class="tag">New word</p><h1>${esc(c.a)}</h1>
+      main.innerHTML = `${top}<div class="stage"><p class="tag">New word</p><h1 lang="ru">${esc(c.a)}</h1>${hintHtml(c)}
         <p class="sub">${esc(c.q)}</p><button class="say" id="say">🔊 Listen</button></div>
         <div class="bottom"><button class="btn wide" id="go">Got it</button></div>`;
       $('say').onclick = () => speak(c); speak(c);
@@ -112,8 +119,8 @@
       main.innerHTML = `${top}<div class="stage">
         <p class="tag">${listen ? 'Type what you hear' : reverse ? 'What does this mean?' : 'How do you say this?'}</p>
         ${listen ? '<button class="say big" id="say">🔊 Play again</button><button class="link" id="nosound">I can’t listen now</button>' : `<h1>${esc(prompt)}</h1>`}
-        ${typed ? `<form id="form"><input id="ans" lang="${esc(c.lang)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer">
-          <div class="keys">${c.lang.startsWith('es') ? [...'áéíóúñü¿¡'].map(k => `<button type="button">${k}</button>`).join('') : ''}</div></form>` : '<p class="sub">Say the answer to yourself first.</p>'}
+        ${typed ? `<form id="form"><input id="ans" lang="${esc(c.lang)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type in Russian" ${db.settings.keyboard ? 'inputmode="none"' : ''}>
+          ${db.settings.keyboard ? keyboard() : ''}</form>` : '<p class="sub">Say the answer to yourself first.</p>'}
         <div id="result" aria-live="polite"></div></div>
         <div class="bottom" id="bottom"><button class="btn wide" id="go">${typed ? 'Check' : 'Show answer'}</button></div>`;
       if (listen) { $('say').onclick = () => speak(c); speak(c); $('nosound').onclick = () => { db.settings.audio = false; save(); next(); }; }
@@ -126,8 +133,8 @@
         const answer = reverse ? c.q : c.a;
         const msg = { exact: 'Correct!', close: 'Almost: check the spelling', wrong: 'Not quite' }[result] || 'Answer';
         $('result').className = result || '';
-        $('result').innerHTML = `<b>${msg}</b><p>${esc(answer)}</p>${listen ? `<small>${esc(c.q)}</small>` : ''}`;
-        if (typed) { $('ans').readOnly = true; $('ans').blur(); }
+        $('result').innerHTML = `<b>${msg}</b><p>${esc(answer)}</p>${hintHtml(c)}${listen ? `<small>${esc(c.q)}</small>` : ''}`;
+        if (typed) { $('ans').readOnly = true; $('ans').blur(); const k = main.querySelector('.keys'); if (k) k.hidden = true; }
         if (!reverse) speak(c);
         const suggested = result === 'wrong' ? 1 : result === 'close' ? 2 : 3;
         const now = Date.now();
@@ -141,9 +148,15 @@
       $('go').onclick = reveal;
       if (typed) {
         $('form').onsubmit = e => { e.preventDefault(); if (!e.repeat) reveal(); };
-        main.querySelectorAll('.keys button').forEach(b => b.onclick = () => {
-          const i = $('ans'); if (i.readOnly) return;
-          i.setRangeText(b.textContent, i.selectionStart, i.selectionEnd, 'end'); i.focus();
+        main.querySelectorAll('.keys button').forEach(b => {
+          b.onpointerdown = e => e.preventDefault(); // keep the cursor in the answer box
+          b.onclick = () => {
+            const i = $('ans'); if (i.readOnly) return;
+            let from = i.selectionStart; const to = i.selectionEnd, k = b.dataset.k;
+            if (k === 'back') { if (from === to) from = Math.max(0, from - 1); i.setRangeText('', from, to, 'end'); }
+            else i.setRangeText(k, from, to, 'end');
+            i.focus();
+          };
         });
         $('ans').focus();
       } else $('go').focus();
@@ -180,37 +193,53 @@
   }
 
   // Decks ---------------------------------------------------------------------
-  function parseDeck(text, swap) {
+  function parseDeck(text) {
     const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'));
     const plain = s => { // strip HTML that Anki exports may contain
       const d = new DOMParser().parseFromString(s.replace(/\[sound:[^\]]*\]/g, ''), 'text/html');
       return d.body.textContent.trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim();
     };
     return lines.map(l => {
-      const sep = ['\t', ';', ','].find(x => l.includes(x)); if (!sep) return null;
+      const sep = ['\t', ';', ','].find(x => l.includes(x)); if (!sep) return ['', ''];
       const i = l.indexOf(sep);
       let rest = l.slice(i + 1); if (sep === '\t') rest = rest.split('\t')[0];
-      const pair = [plain(l.slice(0, i)), plain(rest)];
-      return swap ? pair.reverse() : pair;
-    }).filter(p => p && p[0] && p[1]);
+      return [plain(l.slice(0, i)), plain(rest)];
+    });
+  }
+  // Returns { name, cards, skipped } for JSON or line-based text.
+  function readWords(source) {
+    const t = source.replace(/^\uFEFF/, '').trim();
+    if (/^(\{|\[(?!sound:))/.test(t)) return SRS.parseJSON(t);
+    return { name: '', ...SRS.tidy(parseDeck(t)) };
   }
   function decks() {
-    main.innerHTML = `<h2>Add your own deck</h2>
-      <p>One card per line: <code>prompt ; answer</code>. Tabs and commas work too. In Anki, export as “Notes in Plain Text”.</p>
-      <form id="f" class="card"><label>Name<input id="name" required></label>
-      <label>Answer language<select id="lang"><option value="es-ES">Spanish</option><option value="fr-FR">French</option><option value="de-DE">German</option><option value="it-IT">Italian</option><option value="nl-NL">Dutch</option><option value="ja-JP">Japanese</option><option value="en-US">English / other</option></select></label>
-      <label>File (optional)<input type="file" id="file" accept=".txt,.csv,.tsv,text/*"></label>
-      <label>Cards<textarea id="text" rows="6" placeholder="the dog ; el perro"></textarea></label>
-      <label class="row"><input type="checkbox" id="swap"> Swap columns (my file is answer first)</label>
+    main.innerHTML = `<h2>Import words</h2>
+      <p>Choose a JSON file, or paste JSON below:</p>
+      <pre>[
+  { "ru": "собака", "en": "dog", "translit": "sobaka" },
+  { "ru": "кошка", "en": "cat" }
+]</pre>
+      <p>Plain text also works, one card per line: <code>dog ; собака</code></p>
+      <form id="f" class="card"><label>Deck name<input id="name" placeholder="My words"></label>
+      <label>File<input type="file" id="file" accept=".json,.txt,.csv,.tsv,application/json,text/*"></label>
+      <label>Words<textarea id="text" rows="6" placeholder='{ "dog": "собака", "cat": "кошка" }'></textarea></label>
       <button class="btn wide">Add deck</button></form>
       <h2>Your decks</h2><ul class="list">${db.decks.map((d, i) => `<li><span>${esc(d.title)} <small>${d.cards.length} cards</small></span><button class="link" data-i="${i}">Delete</button></li>`).join('') || '<li>None yet.</li>'}</ul>`;
-    $('file').onchange = async e => { const f = e.target.files[0]; if (f) { $('text').value = await f.text(); if (!$('name').value) $('name').value = f.name.replace(/\.\w+$/, ''); } };
+    let fileName = '';
+    $('file').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      $('text').value = await f.text(); fileName = f.name.replace(/\.\w+$/, '');
+    };
     $('f').onsubmit = e => {
       e.preventDefault();
-      const cards = parseDeck($('text').value, $('swap').checked);
-      if (!cards.length) return toast('No cards found. Use: prompt ; answer');
-      db.decks.push({ id: 'd' + Date.now(), title: $('name').value.trim(), lang: $('lang').value, cards });
-      save(); toast(cards.length + ' cards added'); show('learn');
+      let found;
+      try { found = readWords($('text').value); }
+      catch (err) { return toast('That JSON could not be read. Check commas, quotes and brackets.'); }
+      const { name, cards, skipped } = found;
+      if (!cards.length) return toast('No words found. Each one needs Russian and English.');
+      db.decks.push({ id: 'd' + Date.now(), title: $('name').value.trim() || name || fileName || 'My words', cards });
+      save(); show('learn');
+      toast(cards.length + (cards.length === 1 ? ' word added' : ' words added') + (skipped ? `, ${skipped} skipped (duplicate or incomplete)` : ''));
     };
     main.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
       const d = db.decks[b.dataset.i];
@@ -225,17 +254,19 @@
     main.innerHTML = `<h2>Settings</h2><div class="card">
       <label>Answering<select id="mode"><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
       <label>Daily goal<select id="g"><option>20</option><option>30</option><option>50</option><option>100</option></select></label>
-      <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label></div>
+      <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
+      <label class="row"><input type="checkbox" id="keyboard" ${st.keyboard ? 'checked' : ''}> On-screen Russian keyboard</label>
+      <label class="row"><input type="checkbox" id="translit" ${st.translit ? 'checked' : ''}> Show transliteration (Latin letters)</label></div>
       <h2>Backup</h2><p>Progress is stored only on this device.</p>
       <div class="card"><button class="btn" id="exp">Export backup</button><label>Restore from backup<input type="file" id="imp" accept=".json"></label></div>`;
     $('mode').value = st.mode; $('g').value = st.goal;
     $('mode').onchange = e => { st.mode = e.target.value; save(); };
     $('g').onchange = e => { st.goal = +e.target.value; save(); header(); };
-    $('audio').onchange = e => { st.audio = e.target.checked; save(); };
+    ['audio', 'keyboard', 'translit'].forEach(k => $(k).onchange = e => { st[k] = e.target.checked; save(); });
     $('exp').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
-      a.download = 'sprout-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      a.download = 'sprout-russian-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
     $('imp').onchange = async e => {
       try {
