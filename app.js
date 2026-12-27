@@ -4,9 +4,10 @@
   const main = $('main');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const NEW_PER_LESSON = 5, MAX_REVIEW = 30;
+  const SERVER = typeof PUSH_URL === 'string' ? PUSH_URL.replace(/\/+$/, '') : '';
   const KEY_ROWS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'];
 
-  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true } });
+  const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true, reminders: false } });
   let db = fresh();
   try { db = { ...db, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   db.settings = { ...fresh().settings, ...db.settings };
@@ -52,6 +53,41 @@
   const keyboard = () => `<div class="keys">${KEY_ROWS.map(r =>
     `<div>${[...r].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}
     <div><button type="button" data-k="-">-</button><button type="button" data-k=" " class="space">пробел</button><button type="button" data-k="back" aria-label="Delete letter">⌫</button></div></div>`;
+
+  // Reminders -----------------------------------------------------------------
+  const canPush = () => SERVER && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  async function report(subscription, method = 'POST') {
+    const res = await fetch(SERVER + '/sub', { method, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+    if (!res.ok) throw new Error('Server said ' + res.status);
+  }
+  // Tells the server the app is in use, which restarts the 3-day countdown.
+  let lastReport = 0;
+  async function markActive() {
+    if (!canPush() || !db.settings.reminders || Date.now() - lastReport < 600000) return;
+    lastReport = Date.now();
+    try {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) await report(sub);
+    } catch (e) { lastReport = 0; } // offline: try again next time
+  }
+  async function setReminders(on) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (on) {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked');
+      if (!sub) {
+        const key = await (await fetch(SERVER + '/key')).text();
+        const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+      }
+      await report(sub);
+    } else if (sub) {
+      await report(sub, 'DELETE').catch(() => {});
+      await sub.unsubscribe();
+    }
+    db.settings.reminders = on; save();
+  }
 
   // Screens -------------------------------------------------------------------
   let session = null, tab = 'learn';
@@ -172,6 +208,7 @@
     const after = s.practice && g > 1 ? before : SRS.schedule(before, g);
     db.cards[c.id] = after;
     s.answers++;
+    markActive();
     if (g > 1) { s.right++; s.xp += 2; db.xp += 2; const k = dayKey(Date.now()); db.days[k] = (db.days[k] || 0) + 2; }
     else if (s.lesson && before.state !== 'new') s.hearts--;
     const again = g === 1 || (!s.practice && (after.state === 'learning' || after.state === 'relearning'));
@@ -257,12 +294,23 @@
       <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
       <label class="row"><input type="checkbox" id="keyboard" ${st.keyboard ? 'checked' : ''}> On-screen Russian keyboard</label>
       <label class="row"><input type="checkbox" id="translit" ${st.translit ? 'checked' : ''}> Show transliteration (Latin letters)</label></div>
+      <h2>Reminders</h2><div class="card">
+      <label class="row"><input type="checkbox" id="reminders" ${st.reminders && canPush() ? 'checked' : ''} ${canPush() ? '' : 'disabled'}> Study reminders</label>
+      <small>${canPush() ? 'A nudge after 3 days away, then every 3 to 5 days. Stops after 2 weeks.'
+        : SERVER ? 'This browser cannot receive notifications. On iPhone, add the app to your Home Screen first.'
+        : 'Not set up yet: see reminders/README.md.'}</small></div>
       <h2>Backup</h2><p>Progress is stored only on this device.</p>
       <div class="card"><button class="btn" id="exp">Export backup</button><label>Restore from backup<input type="file" id="imp" accept=".json"></label></div>`;
     $('mode').value = st.mode; $('g').value = st.goal;
     $('mode').onchange = e => { st.mode = e.target.value; save(); };
     $('g').onchange = e => { st.goal = +e.target.value; save(); header(); };
     ['audio', 'keyboard', 'translit'].forEach(k => $(k).onchange = e => { st[k] = e.target.checked; save(); });
+    $('reminders').onchange = async e => {
+      const box = e.target; box.disabled = true;
+      try { await setReminders(box.checked); }
+      catch (err) { box.checked = !box.checked; toast('Could not change reminders: ' + err.message); }
+      box.disabled = false;
+    };
     $('exp').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
@@ -282,8 +330,12 @@
   document.addEventListener('keydown', e => {
     if (session && !e.repeat && '1234'.includes(e.key) && main.querySelector('.grades')) { e.preventDefault(); grade(+e.key); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !session && tab === 'learn') show('learn'); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    markActive();
+    if (!session && tab === 'learn') show('learn');
+  });
   show('learn');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(markActive).catch(() => {});
 })();

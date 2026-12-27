@@ -34,5 +34,5 @@ An on-screen Cyrillic keyboard is on by default (turn it off in Settings to use 
 Stress marks are ignored and е is accepted for ё.
 
 ## Limits
-Progress is stored in the browser on one device (export a backup in Settings). No accounts or reminders.
+Progress is stored in the browser on one device (export a backup in Settings). No accounts. Reminders are optional and need a small server: see `reminders/README.md`.
 Audio uses the device's built-in voices, so quality and availability vary.

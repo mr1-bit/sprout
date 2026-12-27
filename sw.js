@@ -1,6 +1,6 @@
 // Offline support: serve from cache, refresh in the background. Bump VERSION when you change files.
-const VERSION = 'sprout-ru-1';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'srs.js', 'app.js', 'manifest.webmanifest',
+const VERSION = 'sprout-ru-2';
+const FILES = ['./', 'index.html', 'style.css', 'push-config.js', 'data.js', 'srs.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
@@ -14,4 +14,17 @@ self.addEventListener('fetch', e => {
     if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
     return net;
   }));
+});
+
+// Reminders arrive with no content, so the text is chosen here.
+const REMINDERS = [
+  'Привет! A few minutes of Russian?',
+  'Your words miss you. Time for a quick review.',
+  'Как дела? Keep your Russian fresh with one lesson.',
+];
+self.addEventListener('push', e => e.waitUntil(self.registration.showNotification('Sprout', {
+  body: REMINDERS[Math.floor(Math.random() * REMINDERS.length)], icon: 'icons/icon-192.png', tag: 'reminder' })));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(all => all.length ? all[0].focus() : self.clients.openWindow('./')));
 });
