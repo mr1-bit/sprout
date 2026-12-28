@@ -1,8 +1,10 @@
 // Offline support: serve from cache, refresh in the background. Bump VERSION when you change files.
-const VERSION = 'sprout-ru-7';
-const FILES = ['./', 'index.html', 'style.css', 'push-config.js', 'data.js', 'srs.js', 'game.js', 'app.js', 'manifest.webmanifest',
+const VERSION = 'sprout-ru-8';
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'srs.js', 'game.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
-self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)
+  // push-config.js is optional: it only exists if you set up reminders.
+  .then(() => c.add('push-config.js').catch(() => {}))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(keys => Promise.all(keys.filter(k => k.startsWith('sprout-') && k !== VERSION).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));

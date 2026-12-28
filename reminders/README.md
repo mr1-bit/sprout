@@ -10,7 +10,9 @@ Menu names may differ slightly.
 4. Under **Storage & Databases > KV**, create a namespace (any name).
 5. In the Worker's **Bindings**, add that KV namespace with the variable name `SUBS`.
 6. In the Worker's **Settings > Triggers**, add a cron trigger: `0 * * * *` (hourly).
-7. Copy the Worker's address (ends in `.workers.dev`) into `push-config.js` in the app, without a trailing slash.
+7. In the app folder, copy `.env.example` to `.env`, set `PUSH_URL` to the Worker's address (ends in `.workers.dev`),
+   then run `node make-config.mjs`. Upload the resulting `push-config.js` with the app. It is not committed to git,
+   so if your host builds from the repository, set a `PUSH_URL` variable there and use `node make-config.mjs` as the build command.
 8. Open the app, go to Settings and turn on **Study reminders**.
 
 Optional variables: `CONTACT` (`mailto:you@...`, a real address; Apple may reject the placeholder) and
