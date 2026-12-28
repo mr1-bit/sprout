@@ -1,0 +1,39 @@
+# Publishes the app to GitHub Pages and creates push-config.js from the PUSH_URL variable.
+name: Publish to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button, for after you change PUSH_URL
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create push-config.js
+        env:
+          PUSH_URL: ${{ vars.PUSH_URL || secrets.PUSH_URL }}
+        run: |
+          [ -n "$PUSH_URL" ] || echo "::warning::PUSH_URL is not set, so reminders will be off"
+          node make-config.mjs
+      - name: Collect the app files
+        run: |
+          mkdir _site
+          cp -r index.html style.css sw.js app.js srs.js data.js game.js push-config.js manifest.webmanifest icons _site/
+          # A new cache name on every publish, so installed apps pick up the new files.
+          sed -i "s/^const VERSION = '.*';/const VERSION = 'sprout-ru-run-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}';/" _site/sw.js
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
