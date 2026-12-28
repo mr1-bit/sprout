@@ -115,6 +115,15 @@
       if (sub) await report(sub);
     } catch (e) { lastReport = 0; } // offline: try again next time
   }
+  async function sendTest() {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) throw new Error('Turn reminders off and on again first');
+    const res = await fetch(SERVER + '/test', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }) });
+    const answer = await res.text();
+    if (answer === 'Not found') throw new Error('Update the Worker code in Cloudflare first');
+    if (!res.ok) throw new Error(answer);
+  }
   async function setReminders(on) {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
@@ -464,7 +473,8 @@
       <label class="row"><input type="checkbox" id="reminders" ${st.reminders && canPush() ? 'checked' : ''} ${canPush() ? '' : 'disabled'}> Study reminders</label>
       <small>${canPush() ? 'A nudge after 3 days away, then every 3 to 5 days. Stops after 2 weeks.'
         : SERVER ? 'This browser cannot receive notifications. On iPhone, add the app to your Home Screen first.'
-        : 'Not set up yet: see reminders/README.md.'}</small></div>
+        : 'Not set up yet: see reminders/README.md.'}</small>
+      <button class="btn" id="test" ${st.reminders && canPush() ? '' : 'hidden'}>Send test notification</button></div>
       <h2>Backup</h2><p>Progress is stored only on this device.</p>
       <div class="card"><button class="btn" id="exp">Export backup</button><label>Restore from backup<input type="file" id="imp" accept=".json"></label></div>`;
     onPick();
@@ -477,6 +487,13 @@
       try { await setReminders(box.checked); }
       catch (err) { box.checked = !box.checked; toast('Could not change reminders: ' + err.message); }
       box.disabled = false;
+      $('test').hidden = !box.checked;
+    };
+    $('test').onclick = async e => {
+      const b = e.target; b.disabled = true;
+      try { await sendTest(); toast('Test sent. It should arrive in a few seconds.'); }
+      catch (err) { toast('Test failed: ' + err.message); }
+      b.disabled = false;
     };
     $('exp').onclick = () => {
       const a = document.createElement('a');

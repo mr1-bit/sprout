@@ -20,6 +20,10 @@ Optional variables: `CONTACT` (`mailto:you@...`, a real address; Apple may rejec
 
 iPhone and iPad need iOS 16.4 or later, with the app added to the Home Screen.
 
+## Test it
+Turn on **Study reminders**, then press **Send test notification** in Settings.
+After changing `worker.js`, paste it into **Edit code** again and deploy: the Worker does not update from git.
+
 ## Schedule
 First reminder after 3 days away, then every 3 to 5 days at random, between 10:00 and 20:00 local time.
 They stop after 14 days away and start again once you open the app. Change the numbers at the top of `worker.js`.

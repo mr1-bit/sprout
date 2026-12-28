@@ -73,11 +73,17 @@ export default {
     if (request.method === 'OPTIONS') return reply(null, 204);
     const path = new URL(request.url).pathname;
     if (request.method === 'GET' && path === '/key') return reply((await keys(env)).publicKey);
-    if (path !== '/sub') return reply('Not found', 404);
+    if (path !== '/sub' && path !== '/test') return reply('Not found', 404);
     let data, url;
     try { data = await request.json(); url = new URL(data.endpoint); } catch (e) { return reply('Bad request', 400); }
     if (url.protocol !== 'https:' || !PUSH_HOSTS.test(url.hostname) || data.endpoint.length > 1000) return reply('Bad endpoint', 400);
     const id = await idFor(data.endpoint);
+    if (path === '/test') { // sends one push right away, only to a device that has reminders on
+      if (request.method !== 'POST') return reply('Not allowed', 405);
+      if (!(await env.SUBS.get(id))) return reply('Turn reminders off and on again first', 404);
+      const res = await send(data.endpoint, await keys(env), Date.now(), env.CONTACT || 'mailto:reminders@example.com');
+      return res.ok ? reply('ok') : reply(`Push service said ${res.status}: ${(await res.text()).slice(0, 200)}`, 502);
+    }
     if (request.method === 'DELETE') await env.SUBS.delete(id);
     else if (request.method === 'POST') {
       const now = Date.now();
