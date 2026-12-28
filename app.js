@@ -29,8 +29,24 @@
     ...db.decks.map(d => ({ ...d, icon: '📚', custom: true, cards: d.cards.map(([q, a, hint]) => ({ id: d.id + ':' + q + ':' + a, q, a, hint, lang: COURSE.lang })) })),
   ];
   const state = c => db.cards[c.id] || SRS.newCard();
-  // The words being studied: the course path, every word at once, or only imported ones.
-  const studyUnits = () => units().filter(u => db.settings.words !== 'mine' || u.custom);
+  // Sets are your own courses: every word list in a set is one tile on its path.
+  const setNames = () => [...new Set(db.decks.map(d => d.set).filter(Boolean))];
+  // What is being studied: the starter course, one of your sets, or a flat word list.
+  function view() {
+    const v = db.settings.words;
+    return v.startsWith('set:') && !setNames().includes(v.slice(4)) ? 'course' : v;
+  }
+  function studyUnits() {
+    const v = view();
+    if (v === 'all') return units();
+    if (v === 'mine') return units().filter(u => u.custom);
+    return units().filter(u => (u.set || '') === (v === 'course' ? '' : v.slice(4)));
+  }
+  const viewOptions = () => [['course', 'Starter course'], ...setNames().map(n => ['set:' + n, 'Set: ' + n]),
+    ['all', 'Whole word list (course and imported)'], ['mine', 'Only my imported words']]
+    .map(([v, label]) => `<option value="${esc(v)}" ${v === view() ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  const picker = () => `<label class="picker">Words to study<select id="words">${viewOptions()}</select></label>`;
+  const onPick = () => { $('words').onchange = e => { db.settings.words = e.target.value; save(); if (tab === 'learn') show('learn'); }; };
   const dueCards = () => studyUnits().flatMap(u => u.cards).filter(c => SRS.isDue(db.cards[c.id]))
     .sort((a, b) => state(a).due - state(b).due);
 
@@ -101,23 +117,26 @@
 
   function path() {
     const due = dueCards().length;
-    if (db.settings.words !== 'course') return wordList(due);
+    if (view() === 'all' || view() === 'mine') return wordList(due);
     let open = true;
-    main.innerHTML = `<section class="review">
+    main.innerHTML = `${picker()}<section class="review">
         <div><h2>${due ? due + ' card' + (due > 1 ? 's' : '') + ' to review' : 'No reviews due'}</h2>
         <p>${due ? 'Recall them before they fade.' : 'Learn something new below.'}</p></div>
         <button class="btn" id="review" ${due ? '' : 'disabled'}>Review</button></section>
       <ol class="path"></ol>`;
     $('review').onclick = () => start(dueCards().slice(0, MAX_REVIEW), false);
     const list = main.querySelector('ol');
-    units().forEach(u => {
+    onPick();
+    const inSet = view() !== 'course';
+    studyUnits().forEach((u, n) => {
       const seen = u.cards.filter(c => db.cards[c.id]).length;
-      const unlocked = u.custom || open;
+      const loose = u.custom && !inSet; // imported lists outside a set are never locked
+      const unlocked = loose || open;
       const left = u.cards.filter(c => !db.cards[c.id]);
-      if (!u.custom) open = open && left.length === 0;
+      if (!loose) open = open && left.length === 0;
       const li = document.createElement('li');
       li.innerHTML = `<button class="node ${left.length ? '' : 'done'}" style="--p:${seen / u.cards.length * 360}deg" ${unlocked ? '' : 'disabled'}
-        aria-label="${esc(u.title)}"><span>${unlocked ? u.icon : '🔒'}</span></button>
+        aria-label="${esc(u.title)}"><span>${unlocked ? (inSet ? n + 1 : u.icon) : '🔒'}</span></button>
         <strong>${esc(u.title)}</strong><small>${seen}/${u.cards.length} words</small>`;
       li.querySelector('button').onclick = () => left.length
         ? start(left.slice(0, NEW_PER_LESSON), true)
@@ -130,7 +149,7 @@
   function wordList(due) {
     const cards = studyUnits().flatMap(u => u.cards);
     const left = cards.filter(c => !db.cards[c.id]);
-    main.innerHTML = `<section class="review">
+    main.innerHTML = `${picker()}<section class="review">
         <div><h2>${due ? due + ' card' + (due > 1 ? 's' : '') + ' to review' : 'No reviews due'}</h2>
         <p>${cards.length - left.length}/${cards.length} words started</p></div>
         <button class="btn" id="review" ${due ? '' : 'disabled'}>Review</button></section>
@@ -140,6 +159,7 @@
       <h2>Word list</h2><input id="search" type="search" placeholder="Search" aria-label="Search words">
       <ul class="list words">${cards.map(c => `<li><span lang="ru">${esc(c.a)}${hintHtml(c)}</span><span>${esc(c.q)}</span></li>`).join('')}</ul>
       <button class="link" id="download">Download list (JSON)</button>`;
+    onPick();
     $('review').onclick = () => start(dueCards().slice(0, MAX_REVIEW), false);
     $('new').onclick = () => start(left.slice(0, NEW_PER_LESSON), true);
     // Words already started come first, weakest first; extra practice never lengthens intervals.
@@ -320,47 +340,98 @@
     if (/^(\{|\[(?!sound:))/.test(t)) return SRS.parseJSON(t);
     return { name: '', ...SRS.tidy(parseDeck(t)) };
   }
+  // One source can hold a single list, or {name, lists: [...]} describing a whole set.
+  function readLists(source, fallback) {
+    const t = source.replace(/^\uFEFF/, '').trim();
+    if (t.startsWith('{')) {
+      const data = JSON.parse(t);
+      if (Array.isArray(data.lists)) return data.lists.map((l, i) => {
+        const found = SRS.parseJSON(JSON.stringify(l));
+        return { ...found, name: found.name || `List ${i + 1}`, set: String(data.name || fallback || 'My set') };
+      });
+    }
+    const found = readWords(t);
+    return [{ ...found, name: found.name || fallback }];
+  }
+  // Adds one deck per list, cutting long lists into tiles of `size` words.
+  function addLists(lists, set, title, size) {
+    let words = 0, tiles = 0;
+    const stamp = Date.now();
+    lists.forEach(list => {
+      const name = (lists.length === 1 && title) || list.name || 'My words';
+      const step = size || list.cards.length;
+      for (let from = 0; from < list.cards.length; from += step) {
+        const cards = list.cards.slice(from, from + step);
+        const range = list.cards.length > step ? ` ${from + 1}–${from + cards.length}` : '';
+        db.decks.push({ id: `d${stamp}-${tiles++}`, title: name + range, set: set || list.set || '', cards });
+        words += cards.length;
+      }
+    });
+    return { words, tiles };
+  }
   function decks() {
+    const groups = ['', ...setNames()];
+    const row = d => `<li><span>${esc(d.title)} <small>${d.cards.length} words</small></span>
+      <span class="actions"><button class="link" data-move="${esc(d.id)}">Set…</button><button class="link" data-del="${esc(d.id)}">Delete</button></span></li>`;
     main.innerHTML = `<h2>Import words</h2>
-      <p>Choose a JSON file, or paste JSON below:</p>
+      <p>Choose one or more files, or paste a list. In a set, each list becomes its own tile.</p>
       <pre>[
   { "ru": "собака", "en": "dog", "translit": "sobaka" },
   { "ru": "кошка", "en": "cat" }
 ]</pre>
       <p>Plain text also works, one card per line: <code>dog ; собака</code></p>
-      <form id="f" class="card"><label>Deck name<input id="name" placeholder="My words"></label>
-      <label>File<input type="file" id="file" accept=".json,.txt,.csv,.tsv,application/json,text/*"></label>
-      <label>Words<textarea id="text" rows="6" placeholder='{ "dog": "собака", "cat": "кошка" }'></textarea></label>
-      <button class="btn wide">Add deck</button></form>
-      <h2>Your decks</h2><ul class="list">${db.decks.map((d, i) => `<li><span>${esc(d.title)} <small>${d.cards.length} cards</small></span><button class="link" data-i="${i}">Delete</button></li>`).join('') || '<li>None yet.</li>'}</ul>`;
-    let fileName = '';
-    $('file').onchange = async e => {
-      const f = e.target.files[0]; if (!f) return;
-      $('text').value = await f.text(); fileName = f.name.replace(/\.\w+$/, '');
-    };
-    $('f').onsubmit = e => {
+      <form id="f" class="card">
+      <label>Add to set (optional)<input id="set" list="sets" placeholder="Type a new or existing set name">
+        <datalist id="sets">${setNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+      <label>List name (optional)<input id="name" placeholder="My words"></label>
+      <label>Files<input type="file" id="file" multiple accept=".json,.txt,.csv,.tsv,application/json,text/*"></label>
+      <label>Or paste words<textarea id="text" rows="6" placeholder='{ "dog": "собака", "cat": "кошка" }'></textarea></label>
+      <label>Words per tile<select id="size"><option value="25">25</option><option value="50">50</option><option value="100" selected>100</option><option value="0">Don’t split lists</option></select></label>
+      <button class="btn wide">Add words</button></form>
+      ${db.decks.length ? groups.map(g => {
+        const list = db.decks.filter(d => (d.set || '') === g);
+        return list.length ? `<h2>${g ? 'Set: ' + esc(g) : 'Your lists (no set)'}</h2><ul class="list">${list.map(row).join('')}</ul>` : '';
+      }).join('') : '<h2>Your lists</h2><p>None yet.</p>'}`;
+    $('f').onsubmit = async e => {
       e.preventDefault();
-      let found;
-      try { found = readWords($('text').value); }
-      catch (err) { return toast('That JSON could not be read. Check commas, quotes and brackets.'); }
-      const { name, cards, skipped } = found;
-      if (!cards.length) return toast('No words found. Each one needs Russian and English.');
-      db.decks.push({ id: 'd' + Date.now(), title: $('name').value.trim() || name || fileName || 'My words', cards });
+      // Numeric order, so "list 2" comes before "list 10".
+      const files = [...$('file').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const set = $('set').value.trim();
+      let lists = [], current = '';
+      try {
+        if (files.length) for (const file of files) {
+          current = file.name;
+          lists.push(...readLists(await file.text(), file.name.replace(/\.\w+$/, '')));
+        } else lists = readLists($('text').value, '');
+      } catch (err) { return toast(`${current || 'That JSON'} could not be read. Check commas, quotes and brackets.`); }
+      const skipped = lists.reduce((n, l) => n + l.skipped, 0);
+      lists = lists.filter(l => l.cards.length);
+      if (!lists.length) return toast('No words found. Each one needs Russian and English.');
+      const added = addLists(lists, set, $('name').value.trim(), +$('size').value);
+      const target = set || lists[0].set;
+      if (target) db.settings.words = 'set:' + target;
       save(); show('learn');
-      toast(cards.length + (cards.length === 1 ? ' word added' : ' words added') + (skipped ? `, ${skipped} skipped (duplicate or incomplete)` : ''));
+      toast(`${added.words} ${added.words === 1 ? 'word' : 'words'} added in ${added.tiles} ${added.tiles === 1 ? 'tile' : 'tiles'}`
+        + (skipped ? `, ${skipped} skipped` : ''));
     };
-    main.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
-      const d = db.decks[b.dataset.i];
+    main.querySelectorAll('[data-move]').forEach(b => b.onclick = () => {
+      const d = db.decks.find(x => x.id === b.dataset.move);
+      const name = prompt('Set name (leave empty to remove it from its set):', d.set || '');
+      if (name === null) return;
+      d.set = name.trim(); save(); decks();
+    });
+    main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      const d = db.decks.find(x => x.id === b.dataset.del);
       if (!confirm(`Delete "${d.title}" and its progress?`)) return;
       Object.keys(db.cards).filter(k => k.startsWith(d.id + ':')).forEach(k => delete db.cards[k]);
-      db.decks.splice(b.dataset.i, 1); save(); decks();
+      db.decks = db.decks.filter(x => x !== d); save(); decks();
     });
   }
 
   function settings() {
     const st = db.settings;
     main.innerHTML = `<h2>Settings</h2><div class="card">
-      <label>Words to study<select id="words"><option value="course">Course, unit by unit</option><option value="all">Whole word list (course and imported)</option><option value="mine">Only my imported words</option></select></label>
+      <label>Words to study<select id="words">${viewOptions()}</select></label>
       <label>Game mode<select id="mode"><option value="game">Play: choose, match and drag</option><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
       <label>Daily goal<select id="g"><option>20</option><option>30</option><option>50</option><option>100</option></select></label>
       <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
@@ -373,7 +444,7 @@
         : 'Not set up yet: see reminders/README.md.'}</small></div>
       <h2>Backup</h2><p>Progress is stored only on this device.</p>
       <div class="card"><button class="btn" id="exp">Export backup</button><label>Restore from backup<input type="file" id="imp" accept=".json"></label></div>`;
-    $('words').value = st.words; $('words').onchange = e => { st.words = e.target.value; save(); };
+    onPick();
     $('mode').value = st.mode; $('g').value = st.goal;
     $('mode').onchange = e => { st.mode = e.target.value; save(); };
     $('g').onchange = e => { st.goal = +e.target.value; save(); header(); };

@@ -133,7 +133,7 @@
     let name = '';
     if (data && !Array.isArray(data) && typeof data === 'object') {
       const list = data.words || data.cards;
-      if (Array.isArray(list)) { name = text(data.name || data.title); data = list; }
+      if (list && typeof list === 'object') { name = text(data.name || data.title); data = Array.isArray(list) ? list : Object.entries(list); }
       else data = Object.entries(data);
     }
     if (!Array.isArray(data)) throw new Error('Expected a list of words');

@@ -40,6 +40,7 @@ pre{background:var(--card);border:2px solid var(--line);border-radius:12px;paddi
 .card{display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:8px;align-items:center}
 .list{list-style:none;padding:0}.list li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.list .link{margin:0}
 #toast{position:fixed;bottom:100px;left:50%;translate:-50%;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;width:max-content;max-width:90vw;z-index:5}
+.picker{display:block;margin-bottom:12px}.actions{display:flex;gap:10px;flex:none}
 .words li{gap:12px}.words li span:last-child{text-align:right}.words p{margin:0;font-size:.85rem}
 .choices{display:grid;gap:10px;margin-top:18px}
 .choice,.tile{background:var(--card);border:2px solid var(--line);border-bottom-width:4px;border-radius:12px;padding:12px 14px;font-weight:700}
