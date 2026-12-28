@@ -72,6 +72,32 @@
     `<div>${[...r].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}
     <div><button type="button" data-k="-">-</button><button type="button" data-k=" " class="space">пробел</button><button type="button" data-k="back" aria-label="Delete letter">⌫</button></div></div>`;
 
+  // The answer box. The settings decide between Russian letters on screen and your own keyboard.
+  const answerForm = c => `<form id="form"><input id="ans" lang="${esc(c.lang)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Type in Russian" ${db.settings.keyboard ? 'inputmode="none"' : ''}>
+    ${db.settings.keyboard ? keyboard() : ''}</form>`;
+  function wireAnswer(submit) {
+    $('form').onsubmit = e => { e.preventDefault(); if (!e.repeat) submit(); };
+    main.querySelectorAll('.keys button').forEach(b => {
+      b.onpointerdown = e => e.preventDefault(); // keep the cursor in the answer box
+      b.onclick = () => {
+        const i = $('ans'); if (i.readOnly) return;
+        let from = i.selectionStart; const to = i.selectionEnd, k = b.dataset.k;
+        if (k === 'back') { if (from === to) from = Math.max(0, from - 1); i.setRangeText('', from, to, 'end'); }
+        else i.setRangeText(k, from, to, 'end');
+        i.focus();
+      };
+    });
+    $('ans').focus();
+  }
+  // Locks the box, shows the answer and returns the suggested rating.
+  function showResult(result, answer, extra) {
+    const msg = { exact: 'Correct!', close: 'Almost: check the spelling', wrong: 'Not quite' }[result] || 'Answer';
+    $('result').className = result || '';
+    $('result').innerHTML = `<b>${msg}</b><p>${esc(answer)}</p>${extra}`;
+    if ($('ans')) { $('ans').readOnly = true; $('ans').blur(); const k = main.querySelector('.keys'); if (k) k.hidden = true; }
+    return result === 'wrong' ? 1 : result === 'close' ? 2 : 3;
+  }
+
   // Reminders -----------------------------------------------------------------
   const canPush = () => SERVER && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   async function report(subscription, method = 'POST') {
@@ -217,8 +243,7 @@
       main.innerHTML = `${top}<div class="stage">
         <p class="tag">${listen ? 'Type what you hear' : reverse ? 'What does this mean?' : 'How do you say this?'}</p>
         ${listen ? '<button class="say big" id="say">🔊 Play again</button><button class="link" id="nosound">I can’t listen now</button>' : `<h1>${esc(prompt)}</h1>`}
-        ${typed ? `<form id="form"><input id="ans" lang="${esc(c.lang)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type in Russian" ${db.settings.keyboard ? 'inputmode="none"' : ''}>
-          ${db.settings.keyboard ? keyboard() : ''}</form>` : '<p class="sub">Say the answer to yourself first.</p>'}
+        ${typed ? answerForm(c) : '<p class="sub">Say the answer to yourself first.</p>'}
         <div id="result" aria-live="polite"></div></div>
         <div class="bottom" id="bottom"><button class="btn wide" id="go">${typed ? 'Check' : 'Show answer'}</button></div>`;
       if (listen) { $('say').onclick = () => speak(c); speak(c); $('nosound').onclick = () => { db.settings.audio = false; save(); next(); }; }
@@ -228,30 +253,12 @@
         if (revealed) return;
         const result = typed ? SRS.check($('ans').value, c.a) : null;
         revealed = true;
-        const answer = reverse ? c.q : c.a;
-        const msg = { exact: 'Correct!', close: 'Almost: check the spelling', wrong: 'Not quite' }[result] || 'Answer';
-        $('result').className = result || '';
-        $('result').innerHTML = `<b>${msg}</b><p>${esc(answer)}</p>${hintHtml(c)}${listen ? `<small>${esc(c.q)}</small>` : ''}`;
-        if (typed) { $('ans').readOnly = true; $('ans').blur(); const k = main.querySelector('.keys'); if (k) k.hidden = true; }
         if (!reverse) speak(c);
-        const suggested = result === 'wrong' ? 1 : result === 'close' ? 2 : 3;
+        const suggested = showResult(result, reverse ? c.q : c.a, hintHtml(c) + (listen ? `<small>${esc(c.q)}</small>` : ''));
         showGrades($('bottom'), st, suggested);
       };
       $('go').onclick = reveal;
-      if (typed) {
-        $('form').onsubmit = e => { e.preventDefault(); if (!e.repeat) reveal(); };
-        main.querySelectorAll('.keys button').forEach(b => {
-          b.onpointerdown = e => e.preventDefault(); // keep the cursor in the answer box
-          b.onclick = () => {
-            const i = $('ans'); if (i.readOnly) return;
-            let from = i.selectionStart; const to = i.selectionEnd, k = b.dataset.k;
-            if (k === 'back') { if (from === to) from = Math.max(0, from - 1); i.setRangeText('', from, to, 'end'); }
-            else i.setRangeText(k, from, to, 'end');
-            i.focus();
-          };
-        });
-        $('ans').focus();
-      } else $('go').focus();
+      if (typed) wireAnswer(reveal); else $('go').focus();
     }
     $('quit').onclick = () => show('learn');
   }
@@ -271,8 +278,24 @@
       Game.choose({ ...args, toRussian: true, listen: true });
       args.stage.insertAdjacentHTML('beforeend', '<button class="link" id="nosound">I can’t listen now</button>');
       $('nosound').onclick = () => { db.settings.audio = false; save(); next(); };
-    } else if (kind === 'build') Game.build(args);
+    } else if (kind === 'build') {
+      if (Game.isPhrase(c)) Game.build(args); else playTyped(c, st, screen);
+    }
     else Game.choose({ ...args, toRussian: st.state !== 'new' });
+  }
+  // Single words are typed; only sentences are built from tiles.
+  function playTyped(c, st, { stage, bottom }) {
+    stage.innerHTML = `<p class="tag">Type it in Russian</p><h1>${esc(c.q)}</h1>${answerForm(c)}<div id="result" aria-live="polite"></div>`;
+    bottom.innerHTML = '<button class="btn wide" id="go">Check</button>';
+    let done = false;
+    const submit = () => {
+      if (done) return; done = true;
+      const result = SRS.check($('ans').value, c.a);
+      speak(c);
+      showGrades(bottom, st, showResult(result, c.a, hintHtml(c)));
+    };
+    $('go').onclick = submit;
+    wireAnswer(submit);
   }
   function playMatch(cards, top) {
     Game.match({ ...stageFor(top), cards, done: () => {
@@ -435,7 +458,7 @@
       <label>Game mode<select id="mode"><option value="game">Play: choose, match and drag</option><option value="type">Type the answer</option><option value="flip">Flashcards (self-graded)</option></select></label>
       <label>Daily goal<select id="g"><option>20</option><option>30</option><option>50</option><option>100</option></select></label>
       <label class="row"><input type="checkbox" id="audio" ${st.audio ? 'checked' : ''}> Audio and listening exercises</label>
-      <label class="row"><input type="checkbox" id="keyboard" ${st.keyboard ? 'checked' : ''}> On-screen Russian keyboard</label>
+      <label class="row"><input type="checkbox" id="keyboard" ${st.keyboard ? 'checked' : ''}> Russian letters on screen (turn off to use your phone’s keyboard)</label>
       <label class="row"><input type="checkbox" id="translit" ${st.translit ? 'checked' : ''}> Show transliteration (Latin letters)</label></div>
       <h2>Reminders</h2><div class="card">
       <label class="row"><input type="checkbox" id="reminders" ${st.reminders && canPush() ? 'checked' : ''} ${canPush() ? '' : 'disabled'}> Study reminders</label>

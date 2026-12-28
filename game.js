@@ -67,14 +67,15 @@ const Game = (() => {
     });
   }
 
+  const isPhrase = c => bare(options(c.a)[0]).includes(' ');
+
+  // Sentences only: single words are typed (see app.js).
   function build({ c, pool, stage, bottom, speak, check, hint, done }) {
     const target = bare(options(c.a)[0]);
-    const words = target.split(' ').length > 1;
-    const split = s => words ? bare(s).split(' ') : [...bare(s).replace(/ /g, '')];
-    const parts = split(target);
-    const extra = shuffle(pool.flatMap(o => o === c ? [] : split(options(o.a)[0])).filter(p => !parts.includes(p)));
+    const parts = target.split(' ');
+    const extra = shuffle(pool.flatMap(o => o === c ? [] : bare(options(o.a)[0]).split(' ')).filter(p => !parts.includes(p)));
     const tiles = shuffle([...parts, ...[...new Set(extra)].slice(0, 3)]);
-    stage.innerHTML = `<p class="tag">${words ? 'Build the sentence' : 'Spell the word'}</p><h1>${esc(c.q)}</h1>
+    stage.innerHTML = `<p class="tag">Build the sentence</p><h1>${esc(c.q)}</h1>
       <div class="work"><div class="line" aria-label="Your answer"></div>
       <div class="bank">${tiles.map(t => `<button class="tile" lang="ru">${esc(t)}</button>`).join('')}</div></div>
       <div id="result" aria-live="polite"></div>`;
@@ -97,9 +98,8 @@ const Game = (() => {
       }));
     const check_ = () => {
       locked = true;
-      const got = [...line.children].map(t => t.textContent).join(words ? ' ' : '');
-      // Letter tiles have no spaces, so compare without them.
-      const correct = check(got, c.a) === 'exact' || (!words && check(got, target.replace(/ /g, '')) === 'exact');
+      const got = [...line.children].map(t => t.textContent).join(' ');
+      const correct = check(got, c.a) === 'exact';
       speak(c);
       verdict(stage.querySelector('#result'), correct, c, hint, done);
     };
@@ -145,5 +145,5 @@ const Game = (() => {
     return shuffle(cards).filter(c => !q.has(c.q) && !a.has(c.a) && q.add(c.q) && a.add(c.a)).slice(0, 5);
   }
 
-  return { choose, build, match, matchSet };
+  return { choose, build, match, matchSet, isPhrase };
 })();

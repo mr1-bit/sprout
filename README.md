@@ -19,7 +19,7 @@ Upload this folder to any static HTTPS host (GitHub Pages, Netlify, Cloudflare P
 - "Practice" on a finished unit never lengthens intervals; a miss still counts.
 
 ## Game modes
-Choose one in Settings: **Play** (multiple choice, building words and sentences from tiles, matching pairs;
+Choose one in Settings: **Play** (multiple choice, typing single words, building sentences from tiles, matching pairs;
 tap or drag), **Type the answer** (default), or **Flashcards**.
 
 Every mode uses active recall: try to remember first, then rate yourself Again, Hard, Good or Easy.
