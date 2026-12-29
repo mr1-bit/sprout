@@ -4,7 +4,7 @@
   const main = $('main');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const NEW_PER_LESSON = 5, MAX_REVIEW = 30;
-  const SERVER = typeof PUSH_URL === 'string' ? PUSH_URL.replace(/\/+$/, '') : '';
+  const SERVER = typeof PUSH_URL === 'string' ? PUSH_URL.trim().replace(/(\/(key|sub|test))?\/*$/, '') : '';
   const KEY_ROWS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'];
 
   const fresh = () => ({ cards: {}, decks: [], xp: 0, days: {}, settings: { mode: 'type', goal: 30, audio: true, keyboard: true, translit: true, reminders: false, words: 'course' } });
