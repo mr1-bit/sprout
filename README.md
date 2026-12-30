@@ -25,6 +25,10 @@ tap or drag), **Type the answer** (default), or **Flashcards**.
 Every mode uses active recall: try to remember first, then rate yourself Again, Hard, Good or Easy.
 Under **Words to study** you can follow the course, open the whole word list, or study only imported words.
 
+## 500 common words
+Pick **500 common words** under **Words to study**: 50 tiles, one lesson of 10 new words each.
+The list in `common.js` is our own compilation; its order is an estimate.
+
 ## Sets
 Give words a set name when importing to make your own course: each list is a tile on the path, unlocked in order.
 Choose several files at once for several tiles; long lists are split into tiles of 100 (or 25 or 50).

@@ -26,9 +26,18 @@
 
   const units = () => [
     ...COURSE.units.map(u => ({ ...u, lang: COURSE.lang, cards: u.cards.map(([q, a, hint]) => ({ id: u.id + ':' + q, q, a, hint, lang: COURSE.lang })) })),
+    ...commonUnits(),
     ...db.decks.map(d => ({ ...d, icon: '📚', custom: true, cards: d.cards.map(([q, a, hint]) => ({ id: d.id + ':' + q + ':' + a, q, a, hint, lang: COURSE.lang })) })),
   ];
   const state = c => db.cards[c.id] || SRS.newCard();
+  // Latin-letter hints for the built-in word list.
+  const LATIN = { а:'a', б:'b', в:'v', г:'g', д:'d', ё:'yo', ж:'zh', з:'z', и:'i', й:'y', к:'k', л:'l', м:'m', н:'n', о:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ф:'f', х:'kh', ц:'ts', ч:'ch', ш:'sh', щ:'shch', ъ:'', ы:'y', ь:"'", э:'e', ю:'yu', я:'ya' };
+  const translit = word => [...word.toLowerCase()].map((ch, i, all) =>
+    ch === 'е' ? (i === 0 || ' аеёиоуыэюяъь'.includes(all[i - 1]) ? 'ye' : 'e') : LATIN[ch] ?? ch).join('');
+  // The built-in 500 words: one tile per lesson of 10.
+  const commonUnits = () => COMMON.map((words, n) => ({ id: 'common' + n, title: `Words ${n * 10 + 1}–${n * 10 + words.length}`, common: true, size: 10,
+    cards: words.map(([a, q]) => ({ id: 'common:' + a, q, a, hint: translit(a), lang: COURSE.lang })) }));
+
   // Sets are your own courses: every word list in a set is one tile on its path.
   const setNames = () => [...new Set(db.decks.map(d => d.set).filter(Boolean))];
   // What is being studied: the starter course, one of your sets, or a flat word list.
@@ -40,10 +49,11 @@
     const v = view();
     if (v === 'all') return units();
     if (v === 'mine') return units().filter(u => u.custom);
-    return units().filter(u => (u.set || '') === (v === 'course' ? '' : v.slice(4)));
+    if (v === 'common') return units().filter(u => u.common);
+    return units().filter(u => !u.common && (u.set || '') === (v === 'course' ? '' : v.slice(4)));
   }
-  const viewOptions = () => [['course', 'Starter course'], ...setNames().map(n => ['set:' + n, 'Set: ' + n]),
-    ['all', 'Whole word list (course and imported)'], ['mine', 'Only my imported words']]
+  const viewOptions = () => [['course', 'Starter course'], ['common', '500 common words'], ...setNames().map(n => ['set:' + n, 'Set: ' + n]),
+    ['all', 'Whole word list (everything)'], ['mine', 'Only my imported words']]
     .map(([v, label]) => `<option value="${esc(v)}" ${v === view() ? 'selected' : ''}>${esc(label)}</option>`).join('');
   const picker = () => `<label class="picker">Words to study<select id="words">${viewOptions()}</select></label>`;
   const onPick = () => { $('words').onchange = e => { db.settings.words = e.target.value; save(); if (tab === 'learn') show('learn'); }; };
@@ -174,7 +184,7 @@
         aria-label="${esc(u.title)}"><span>${unlocked ? (inSet ? n + 1 : u.icon) : '🔒'}</span></button>
         <strong>${esc(u.title)}</strong><small>${seen}/${u.cards.length} words</small>`;
       li.querySelector('button').onclick = () => left.length
-        ? start(left.slice(0, NEW_PER_LESSON), true)
+        ? start(left.slice(0, u.size || NEW_PER_LESSON), true)
         : start([...u.cards].sort((a, b) => state(a).due - state(b).due).slice(0, 10), false, true);
       list.append(li);
     });

@@ -28,7 +28,7 @@ jobs:
       - name: Collect the app files
         run: |
           mkdir _site
-          cp -r index.html style.css sw.js app.js srs.js data.js game.js push-config.js manifest.webmanifest icons _site/
+          cp -r index.html style.css sw.js app.js srs.js data.js common.js game.js push-config.js manifest.webmanifest icons _site/
           # A new cache name on every publish, so installed apps pick up the new files.
           sed -i "s/^const VERSION = '.*';/const VERSION = 'sprout-ru-run-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}';/" _site/sw.js
       - uses: actions/configure-pages@v6
